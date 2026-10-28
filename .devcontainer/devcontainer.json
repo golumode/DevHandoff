@@ -1,0 +1,43 @@
+{
+  "name": "DevHandoff",
+  "dockerComposeFile": [
+    "../docker-compose.yml",
+    "docker-compose.yml"
+  ],
+  "service": "dev",
+  "runServices": [
+    "db",
+    "mailpit",
+    "dev"
+  ],
+  "workspaceFolder": "/workspace",
+  "shutdownAction": "stopCompose",
+  "forwardPorts": [
+    5173,
+    8001,
+    8025
+  ],
+  "portsAttributes": {
+    "5173": {
+      "label": "Vite frontend",
+      "onAutoForward": "openBrowser"
+    },
+    "8001": {
+      "label": "Express API"
+    },
+    "8025": {
+      "label": "Local email inbox"
+    }
+  },
+  "postCreateCommand": "npm install",
+  "postStartCommand": "npm run db:migrate",
+  "remoteUser": "node",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode"
+      ]
+    }
+  }
+}

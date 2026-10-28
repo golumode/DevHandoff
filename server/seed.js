@@ -1,0 +1,11 @@
+require('dotenv').config();
+const bcrypt=require('bcryptjs');
+const {pool,init}=require('./db');
+(async()=>{await init();
+ const password=await bcrypt.hash(process.env.SEED_PASSWORD||'ChangeMe123!',12);
+ const users=[['11111111-1111-4111-8111-111111111111','Jordan Lee','jordan@campus.edu','seller'],['22222222-2222-4222-8222-222222222222','Ravi Menon','ravi@campus.edu','student'],['33333333-3333-4333-8333-333333333333','Emi Watanabe','emi@campus.edu','collaborator']];
+ for(const u of users) await pool.query('INSERT INTO users(id,name,email,password_hash,role) VALUES($1,$2,$3,$4,$5) ON CONFLICT(email) DO NOTHING',[...u.slice(0,3),password,u[3]]);
+ const projects=[['AI Lecture Notes Summarizer','Summarize lecture recordings and PDFs into structured revision notes.','The ingestion and summarization pipeline is working. Finish the UI, evaluation and deployment.',['React','Python','FastAPI','OpenAI'],'AI/ML','collaborate',0,'https://github.com/example/ai-notes',users[0][0]],['CampusCart','Student-to-student marketplace for books, gadgets and campus essentials.','Nearly complete hackathon marketplace. Checkout and seller analytics remain.',['React','Node.js','PostgreSQL','Tailwind'],'React','sell',4500,'https://github.com/example/campus-cart',users[1][0]],['ChainVote','Transparent student-election prototype using smart contracts.','Voting contract and wallet flow are implemented. Needs accessibility, tests and deployment.',['React','Solidity','Web3.js','Hardhat'],'Web3','collaborate',0,'https://github.com/example/chainvote',users[2][0]],['Smart Attendance','QR attendance with faculty dashboard and export tools.','Core workflow works; role permissions and deployment documentation remain.',['Python','Flask','PostgreSQL','OpenCV'],'Python','sell',3000,'https://github.com/example/smart-attendance',users[0][0]]];
+ for(const p of projects) await pool.query(`INSERT INTO projects(title,description,long_description,tech_stack,category,listing_type,price,currency,repo_url,owner_id) SELECT $1,$2,$3,$4,$5,$6,$7,'INR',$8,$9 WHERE NOT EXISTS(SELECT 1 FROM projects WHERE title=$1)`,p);
+ console.log('Seed complete. Demo seed accounts use SEED_PASSWORD.'); await pool.end();
+})().catch(e=>{console.error(e);process.exit(1)});

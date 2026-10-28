@@ -1,0 +1,23 @@
+services:
+  dev:
+    image: node:20-bookworm
+    command: sleep infinity
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace:cached
+    environment:
+      NODE_ENV: development
+      PORT: 8001
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-devhandoff_local_change_me}@db:5432/devhandoff
+      JWT_SECRET: devhandoff_devcontainer_only_secret_change_before_deploy_123456
+      CLIENT_ORIGIN: http://localhost:5173
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      EMAIL_FROM: DevHandoff <no-reply@localhost>
+    ports:
+      - "5173:5173"
+      - "8001:8001"
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "8025:8025"
