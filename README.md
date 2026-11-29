@@ -1,10 +1,10 @@
 # DevHandoff — production-oriented MVP
 
-Real authentication, PostgreSQL persistence, protected API endpoints, verified email sign-up, and Razorpay payment verification. There is no mock login or fake purchase endpoint.
+Real authentication, PostgreSQL persistence, protected API endpoints, and Razorpay payment verification. There is no mock login or fake purchase endpoint.
 
 ## Local Docker
 
-1. Copy `.env.example` to `.env` and set strong values, including SMTP settings for account verification.
+1. Copy `.env.example` to `.env` and set strong values.
 2. Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` if you want paid listings.
 3. Run:
 
@@ -20,7 +20,7 @@ The database is persistent in the `devhandoff_pg` Docker volume.
 
 Install Node.js 20+ and Docker Compose, then run `make install` and `make dev`. The frontend runs at `http://localhost:5173`, with API requests proxied to the local Express server. Use `make test` for unit tests, `make build` for the production frontend build, `make check` for tests/build/audit/image validation, or `make smoke` to start the Docker app and verify its API/database health.
 
-Alternatively, open the repository in VS Code and choose **Reopen in Container**. The Dev Container starts PostgreSQL and a local Mailpit email inbox; run `npm run dev` in the integrated terminal. Open `http://localhost:8025` to view local verification emails. This inbox is only for development.
+Alternatively, open the repository in VS Code and choose **Reopen in Container**. The Dev Container starts PostgreSQL and the app dependencies; run `npm run dev` in the integrated terminal.
 
 GitHub Actions runs tests, builds the frontend and production image, and validates Compose on pushes to `main` and pull requests.
 
@@ -28,7 +28,17 @@ GitHub Actions runs tests, builds the frontend and production image, and validat
 
 Create an account from the UI. There are no fake/demo accounts.
 
-New accounts must verify their email before signing in. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM` in `.env`; a syntactically valid address alone does not prove that the user can receive mail. Existing accounts are kept verified during database upgrades. Verification links expire after 24 hours, and the sign-in form can resend a link.
+New accounts can sign in immediately after registration.
+
+To bootstrap the same administrator account on every database, set these values in `.env`:
+
+```bash
+ADMIN_EMAIL=admin@devhandoff.local
+ADMIN_PASSWORD=replace-with-a-strong-password
+ADMIN_NAME=Administrator
+```
+
+Database startup creates or updates this account and grants it the `admin` role. Keep `.env` private; copy it securely when moving the app to another system.
 
 If you want seed data for development only:
 
@@ -40,7 +50,7 @@ Set `SEED_PASSWORD` in `.env` first. Seed users are `jordan@campus.edu`, `ravi@c
 
 ## Production
 
-Use a managed PostgreSQL instance and set `DATABASE_URL`, `JWT_SECRET`, `CLIENT_ORIGIN`, SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`), `RAZORPAY_KEY_ID`, and `RAZORPAY_KEY_SECRET` in the deployment environment. Build and run the container with port `8001` exposed.
+Use a managed PostgreSQL instance and set `DATABASE_URL`, `JWT_SECRET`, `CLIENT_ORIGIN`, `RAZORPAY_KEY_ID`, and `RAZORPAY_KEY_SECRET` in the deployment environment. Build and run the container with port `8001` exposed.
 
 Do not commit `.env`, database passwords, JWT secrets, or Razorpay secrets.
 
@@ -48,8 +58,6 @@ Do not commit `.env`, database passwords, JWT secrets, or Razorpay secrets.
 
 - `POST /api/auth/register`
 - `POST /api/auth/login`
-- `POST /api/auth/verify-email`
-- `POST /api/auth/resend-verification`
 - `GET /api/auth/me`
 - `GET /api/projects`
 - `GET /api/projects/:id`
@@ -68,7 +76,7 @@ Do not commit `.env`, database passwords, JWT secrets, or Razorpay secrets.
 
 The Admin page lets an administrator list registered accounts, search by name/email/role, change roles, and delete accounts. Public registration cannot create an admin account.
 
-Only a signed-in, email-verified user can create a project listing. Owners and administrators can archive or restore listings from the Dashboard or Admin page. Archived listings disappear from marketplace search, while owners, administrators, accepted collaborators, and buyers with a paid purchase retain access. Archived listings cannot accept new collaboration requests or purchases.
+Only a signed-in user can create a project listing. Owners and administrators can archive or restore listings from the Dashboard or Admin page. Archived listings disappear from marketplace search, while owners, administrators, accepted collaborators, and buyers with a paid purchase retain access. Archived listings cannot accept new collaboration requests or purchases.
 
 To permanently delete an unpurchased listing, sign in as its owner, open **Dashboard → My Projects**, and choose **Delete**. Listings with purchase records cannot be deleted; archive them to hide them from the marketplace without destroying purchase history.
 

@@ -5,7 +5,6 @@ const path=require('path');
 const crypto=require('crypto');
 const bcrypt=require('bcryptjs');
 const jwt=require('jsonwebtoken');
-const nodemailer=require('nodemailer');
 const Razorpay=require('razorpay');
 const {normalizeEmail,isValidEmail}=require('./validation');
 const {pool,init}=require('./db');
@@ -20,24 +19,6 @@ app.use(cors({origin:allowedOrigin,credentials:true}));
 app.use(express.json({limit:'2mb'}));
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const tokenFor=u=>jwt.sign({sub:u.id,name:u.name,email:u.email,role:u.role},JWT_SECRET,{expiresIn:'7d'});
-const emailTransport=()=>{
-  const {SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASS,EMAIL_FROM}=process.env;
-    if(!SMTP_HOST||!SMTP_PORT||!EMAIL_FROM||(Boolean(SMTP_USER)!==Boolean(SMTP_PASS)))
-      throw Object.assign(new Error('Email verification is not configured. Set SMTP_HOST, SMTP_PORT and EMAIL_FROM, plus both SMTP_USER and SMTP_PASS when authentication is required.'),{statusCode:503});
-    const auth=SMTP_USER?{user:SMTP_USER,pass:SMTP_PASS}:undefined;
-    return {transport:nodemailer.createTransport({host:SMTP_HOST,port:Number(SMTP_PORT),secure:Number(SMTP_PORT)===465,...(auth?{auth}:{})}),from:EMAIL_FROM};
-};
-const issueEmailVerification=async(user)=>{
-  const {transport,from}=emailTransport();
-  const token=crypto.randomBytes(32).toString('hex');
-  await pool.query(`INSERT INTO email_verifications(user_id,token_hash,expires_at)
-    VALUES($1,$2,now()+interval '24 hours')
-    ON CONFLICT(user_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,expires_at=EXCLUDED.expires_at,created_at=now()`,
-    [user.id,crypto.createHash('sha256').update(token).digest('hex')]);
-  const verifyUrl=new URL('/',process.env.CLIENT_ORIGIN||'http://localhost:8001');
-  verifyUrl.searchParams.set('verify_email',token);
-  await transport.sendMail({from,to:user.email,subject:'Verify your DevHandoff email',text:`Hi ${user.name},\n\nVerify your email address to activate your DevHandoff account:\n${verifyUrl.toString()}\n\nThis link expires in 24 hours. If you did not create this account, you can ignore this email.`});
-};
 const auth=(req,res,next)=>{try{const h=req.headers.authorization||'';if(!h.startsWith('Bearer '))return res.status(401).json({error:'Authentication required'});req.user=jwt.verify(h.slice(7),JWT_SECRET);next()}catch{return res.status(401).json({error:'Invalid or expired session'})}};
 const optionalAuth=(req,res,next)=>{try{const h=req.headers.authorization||'';req.user=h.startsWith('Bearer ')?jwt.verify(h.slice(7),JWT_SECRET):null}catch{req.user=null}next()};
 const validRole=r=>['student','seller','collaborator'].includes(r);
@@ -57,50 +38,19 @@ app.post('/api/auth/register',wrap(async(req,res)=>{
   if(typeof name!=='string'||!name.trim()||!isValidEmail(normalized)||typeof password!=='string'||!password)return res.status(400).json({error:'A name, valid email address and password are required'});
   if(password.length<8)return res.status(400).json({error:'Password must be at least 8 characters'});
   if(!validRole(role))return res.status(400).json({error:'Invalid role'});
-  emailTransport();
   const hash=await bcrypt.hash(password,12);
   try{
-    const {rows}=await pool.query('INSERT INTO users(name,email,email_verified,password_hash,role) VALUES($1,$2,false,$3,$4) RETURNING id,name,email,role,created_at',[name.trim(),normalized,hash,role]);
-    try{await issueEmailVerification(rows[0])}
-    catch(e){console.error('Verification email delivery failed:',e);return res.status(503).json({error:'Account created, but the verification email could not be sent. Switch to Sign in and request a new verification email.'})}
-    res.status(201).json({message:'Account created. Check your email for a verification link.'});
+    await pool.query('INSERT INTO users(name,email,password_hash,role) VALUES($1,$2,$3,$4)',[name.trim(),normalized,hash,role]);
+    res.status(201).json({message:'Account created. You can now sign in.'});
   }catch(e){if(e.code==='23505')return res.status(409).json({error:'An account with this email already exists'});throw e}
 }));
 
 app.post('/api/auth/login',wrap(async(req,res)=>{
   const {email,password}=req.body;const normalized=normalizeEmail(email);
   if(!isValidEmail(normalized)||typeof password!=='string'||!password)return res.status(400).json({error:'A valid email address and password are required'});
-  const {rows}=await pool.query('SELECT id,name,email,email_verified,password_hash,role,created_at FROM users WHERE email=$1',[normalized]);
+  const {rows}=await pool.query('SELECT id,name,email,password_hash,role,created_at FROM users WHERE email=$1',[normalized]);
   const u=rows[0];if(!u || !(await bcrypt.compare(password,u.password_hash)))return res.status(401).json({error:'Invalid email or password'});
-  if(!u.email_verified)return res.status(403).json({error:'Verify your email before signing in. Check your inbox or request a new verification link.'});
   const user={id:u.id,name:u.name,email:u.email,role:u.role,created_at:u.created_at};res.json({user,token:tokenFor(user)});
-}));
-app.post('/api/auth/verify-email',wrap(async(req,res)=>{
-  const {token}=req.body;
-  if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return res.status(400).json({error:'Invalid or expired verification link'});
-  const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
-  const client=await pool.connect();
-  try{
-    await client.query('BEGIN');
-    const verification=(await client.query('SELECT user_id FROM email_verifications WHERE token_hash=$1 AND expires_at>now() FOR UPDATE',[tokenHash])).rows[0];
-    if(!verification){await client.query('ROLLBACK');return res.status(400).json({error:'This verification link is invalid or has expired. Request a new one.'});}
-    await client.query('UPDATE users SET email_verified=true WHERE id=$1',[verification.user_id]);
-    await client.query('DELETE FROM email_verifications WHERE user_id=$1',[verification.user_id]);
-    await client.query('COMMIT');
-    res.json({message:'Email verified. You can now sign in.'});
-  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
-}));
-app.post('/api/auth/resend-verification',wrap(async(req,res)=>{
-  const {email}=req.body;
-  const normalized=normalizeEmail(email);
-  if(!isValidEmail(normalized))return res.status(400).json({error:'A valid email address is required'});
-  emailTransport();
-  const user=(await pool.query('SELECT id,name,email FROM users WHERE email=$1 AND email_verified=false',[normalized])).rows[0];
-  if(user){
-    try{await issueEmailVerification(user)}
-    catch(e){console.error('Verification email delivery failed:',e);return res.status(503).json({error:'Could not send the verification email. Please try again later.'})}
-  }
-  res.json({message:'If an unverified account exists for that email, a new verification link has been sent.'});
 }));
 app.get('/api/auth/me',auth,wrap(async(req,res)=>{const {rows}=await pool.query('SELECT id,name,email,role,created_at FROM users WHERE id=$1',[req.user.sub]);if(!rows[0])return res.status(404).json({error:'User not found'});res.json(rows[0])}));
 

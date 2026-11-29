@@ -25,13 +25,11 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-devhandoff_local_change_me}@db:5432/devhandoff
       JWT_SECRET: ${JWT_SECRET:-devhandoff_change_this_to_a_long_random_secret_please_32_chars}
       CLIENT_ORIGIN: http://localhost:8001
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASS: ${SMTP_PASS:-}
-      EMAIL_FROM: ${EMAIL_FROM:-DevHandoff <no-reply@example.com>}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrator}
       SEED_PASSWORD: ${SEED_PASSWORD:-ChangeMe123!}
     ports: ["8001:8001"]
 volumes: { devhandoff_pg: {} }

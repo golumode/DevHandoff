@@ -7,15 +7,13 @@
   "service": "dev",
   "runServices": [
     "db",
-    "mailpit",
     "dev"
   ],
   "workspaceFolder": "/workspace",
   "shutdownAction": "stopCompose",
   "forwardPorts": [
     5173,
-    8001,
-    8025
+    8001
   ],
   "portsAttributes": {
     "5173": {
@@ -24,9 +22,6 @@
     },
     "8001": {
       "label": "Express API"
-    },
-    "8025": {
-      "label": "Local email inbox"
     }
   },
   "postCreateCommand": "npm install",
