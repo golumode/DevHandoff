@@ -4,20 +4,13 @@ CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   email TEXT UNIQUE NOT NULL,
-  email_verified BOOLEAN NOT NULL DEFAULT TRUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student','seller','collaborator','admin')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE;
-
-CREATE TABLE IF NOT EXISTS email_verifications (
-  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  token_hash TEXT UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+DROP TABLE IF EXISTS email_verifications;
+ALTER TABLE users DROP COLUMN IF EXISTS email_verified;
 
 -- Upgrade existing installations as well as fresh databases. Public registration
 -- still cannot assign the admin role; promotion is performed by the CLI script.
